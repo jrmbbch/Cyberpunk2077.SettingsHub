@@ -601,7 +601,6 @@ function AddSettingsHubMoneySymbol( maximum : Float )
 	var symbol : inkImage;
 	var i, index : Int32;
 	var height : Float;
-	var handle : weak< inkWidget >;
 	text = ( ( inkText )( inkTextRef.Get( this.m_ValueText ) ) );
 	if( !( text ) )
 	{
@@ -641,11 +640,11 @@ function AddSettingsHubMoneySymbol( maximum : Float )
 	symbol.Reparent( panel );
 	text.SetMargin( 0.0, 0.0, 0.0, 0.0 );
 	text.Reparent( panel );
-	// La poignée du jeu a une largeur fixe de 160, trop étroite pour le symbole : l'élargir selon le nombre de chiffres.
-	handle = inkWidgetRef.Get( this.m_sliderController.GetHandleRef() );
-	if( handle )
+	// Le parent du nombre est la poignée du curseur, d'une largeur fixe de 160 : l'élargir selon le nombre de chiffres.
+	// Ne pas la demander par GetHandleRef : la référence renvoyée fait planter le jeu.
+	if( parent.GetName() == 'knob' )
 	{
-		handle.SetWidth( MaxF( handle.GetWidth(), 117.0 + ( ( ( Float )( StrLen( IntToString( RoundF( maximum ) ) ) ) ) * 24.0 ) ) );
+		parent.SetWidth( MaxF( parent.GetWidth(), 117.0 + ( ( ( Float )( StrLen( IntToString( RoundF( maximum ) ) ) ) ) * 24.0 ) ) );
 	}
 }
 

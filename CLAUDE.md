@@ -48,6 +48,7 @@
 - `StrReplaceAll` modifie aussi le texte passé en premier argument (constaté en jeu) : ne jamais lui donner une variable réutilisée ensuite, et se méfier de même de `StrReplace`.
 - `GetPlayerControlledObject()` peut être vide au menu principal : toujours vérifier l'objet avant de s'en servir.
 - Une fonction de tableau s'appelle sur une variable, pas sur le résultat d'une fonction.
+- Ne pas employer directement la référence renvoyée par `inkSliderController.GetHandleRef()` : le jeu plante (constaté). Atteindre la poignée par `GetParentWidget()`, depuis le texte qu'elle contient.
 - Préfixer par le nom du mod les classes, méthodes et champs ajoutés, ainsi que les noms de fichiers : deux mods ne doivent pas se heurter.
 - `ScriptLogError` écrit dans `ScriptLogger.log` avec l'option `-logScripts` ; `FTLogWarning` n'y écrit rien. Retirer les traces d'essai avant une version.
 - Essai local : option `-LoadScriptMods`, un dossier par mod dans `r6\c77\<Mod>`, contenant `about.json` et `r6\cache\final.redscripts` avec son `.h64`.
