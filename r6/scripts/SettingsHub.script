@@ -591,6 +591,56 @@ function SetSettingsHubEnabled( enabled : Bool )
 	this.m_sliderController.SetInputDisabled( !( enabled ) );
 }
 
+// Place le symbole devant le nombre. Les deux sont réunis dans un panneau qui prend la place du nombre.
+@addMethod(SettingsSelectorControllerFloat)
+function AddSettingsHubMoneySymbol()
+{
+	var text : weak< inkText >;
+	var parent : weak< inkCompoundWidget >;
+	var panel : inkHorizontalPanel;
+	var symbol : inkImage;
+	var i, index : Int32;
+	var height : Float;
+	text = ( ( inkText )( inkTextRef.Get( this.m_ValueText ) ) );
+	if( !( text ) )
+	{
+		return;
+	}
+	parent = ( ( inkCompoundWidget )( text.GetParentWidget() ) );
+	if( !( parent ) || ( parent.GetName() == 'SettingsHubMoney' ) )
+	{
+		return;
+	}
+	for( i = 0; i < parent.GetNumChildren(); i += 1 )
+	{
+		if( parent.GetWidgetByIndex( i ) == text )
+		{
+			index = i;
+		}
+	}
+	panel = new inkHorizontalPanel;
+	panel.SetName( 'SettingsHubMoney' );
+	panel.SetFitToContent( true );
+	panel.SetAnchor( text.GetAnchor() );
+	panel.SetAnchorPoint( text.GetAnchorPoint() );
+	panel.SetHAlign( text.GetHAlign() );
+	panel.SetVAlign( text.GetVAlign() );
+	panel.SetMargin( text.GetMargin() );
+	panel.Reparent( parent, index );
+	height = ( ( Float )( text.GetFontSize() ) ) * 0.7;
+	symbol = new inkImage;
+	symbol.SetAtlasResource( R"base\gameplay\gui\common\icons\atlas_cash.inkatlas" );
+	symbol.SetTexturePart( 'cash_symbol_normal' );
+	symbol.SetSize( height * 2.1, height );
+	symbol.SetVAlign( inkEVerticalAlign.Center );
+	symbol.SetMargin( 0.0, 0.0, 12.0, 0.0 );
+	symbol.SetStyle( R"base\gameplay\gui\common\main_colors.inkstyle" );
+	symbol.BindProperty( 'tintColor', 'MainColors.Yellow' );
+	symbol.Reparent( panel );
+	text.SetMargin( 0.0, 0.0, 0.0, 0.0 );
+	text.Reparent( panel );
+}
+
 @wrapMethod(SettingsSelectorControllerFloat)
 function Refresh()
 {
@@ -604,10 +654,11 @@ function Refresh()
 	inkTextRef.SetText( this.m_LabelText, entry.m_label );
 	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
 	inkTextRef.SetText( this.m_ValueText, ( ( entry.m_decimals > 0 ) ? ( FloatToStringPrec( this.m_newValue, entry.m_decimals ) ) : ( IntToString( RoundF( this.m_newValue ) ) ) ) + entry.m_unit );
-	// Une somme d'argent prend le jaune des prix du jeu.
 	if( ( entry.m_unit != "" ) && ( StrFindFirst( entry.m_unit, GetLocalizedTextByKey( 'Common-Characters-EuroDollar' ) ) >= 0 ) )
 	{
-		inkTextRef.Get( this.m_ValueText ).BindProperty( 'tintColor', 'MainColors.Yellow' );
+		// Une somme d'argent s'écrit comme dans les infobulles du jeu : symbole dessiné, puis nombre.
+		inkTextRef.SetText( this.m_ValueText, IntToString( RoundF( this.m_newValue ) ) );
+		this.AddSettingsHubMoneySymbol();
 	}
 	this.m_sliderController.ChangeValue( this.m_newValue );
 }
