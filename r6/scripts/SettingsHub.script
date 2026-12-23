@@ -1,0 +1,735 @@
+﻿@module "SettingsHub"
+
+// Settings Hub : entrée « Paramètres des mods » du menu pause, affichée dans l'écran Paramètres du jeu.
+//
+// Les mods sont lus par le format d'échange EASYMS1 d'EasyModSettings (Avi, licence MIT,
+// https://github.com/Avi6481/EasyModSettings) : chaque mod ajoute un maillon à une chaîne rangée dans le blackboard
+// UIGameData.UIjailbreakData, et le Hub y envoie « list », « get|id » et « set|id|valeur ».
+// Les valeurs appartiennent aux mods : le Hub n'enregistre rien lui-même.
+
+// Une ligne de l'écran. L'objet est attaché au widget de sa ligne, qui retrouve ainsi le Hub.
+class SettingsHubEntry extends inkUserData
+{
+	var m_hub : weak< SettingsHubSystem >;
+	// "header", "toggle", "slider" ou "choice".
+	var m_kind : String;
+	var m_id : String;
+	var m_label : String;
+	var m_description : String;
+	var m_default : Float;
+	var m_min : Float;
+	var m_max : Float;
+	var m_step : Float;
+	var m_decimals : Int32;
+	var m_unit : String;
+	var m_choices : array< String >;
+	var m_dependsOn : String;
+}
+
+// Un mod présent et ses lignes, dans l'ordre d'affichage.
+class SettingsHubMod extends IScriptable
+{
+	var m_name : String;
+	var m_entries : array< SettingsHubEntry >;
+}
+
+// Lit les mods par le format d'échange et garde leurs réglages le temps de l'affichage.
+class SettingsHubSystem extends ScriptableSystem
+{
+	private var m_mods : array< SettingsHubMod >;
+	private var m_isOpen : Bool;
+	private var m_game : GameInstance;
+
+	// « game » doit venir d'un objet du jeu (joueur) : GetGameInstance() échoue sans message depuis un mod.
+	public static function Get( game : GameInstance ) : SettingsHubSystem
+	{
+		var hub : SettingsHubSystem;
+		hub = ( ( SettingsHubSystem )( GameInstance.GetScriptableSystemsContainer( game ).Get( 'SettingsHubSystem' ) ) );
+		if( hub )
+		{
+			hub.m_game = game;
+		}
+		return hub;
+	}
+
+	// Vrai quand l'écran Paramètres a été ouvert par « Paramètres des mods ».
+	public function IsOpen() : Bool
+	{
+		return this.m_isOpen;
+	}
+
+	public function SetOpen( value : Bool )
+	{
+		this.m_isOpen = value;
+	}
+
+	public function GetModCount() : Int32
+	{
+		return this.m_mods.Size();
+	}
+
+	public function GetModName( modIndex : Int32 ) : String
+	{
+		return this.m_mods[ modIndex ].m_name;
+	}
+
+	public function GetEntries( modIndex : Int32 ) : array< SettingsHubEntry >
+	{
+		var result : array< SettingsHubEntry >;
+		if( ( modIndex >= 0 ) && ( modIndex < this.m_mods.Size() ) )
+		{
+			result = this.m_mods[ modIndex ].m_entries;
+		}
+		return result;
+	}
+
+	// ---- Échange avec les mods ----
+
+	private function Send( message : String ) : String
+	{
+		var board : IBlackboard;
+		var head : GenericNotificationBaseAction;
+		var data : ListItemData;
+		board = GameInstance.GetBlackboardSystem( this.m_game ).Get( GetAllBlackboardDefs().UIGameData );
+		if( !( board ) )
+		{
+			return "";
+		}
+		head = ( ( GenericNotificationBaseAction )( board.GetVariant( GetAllBlackboardDefs().UIGameData.UIjailbreakData ) ) );
+		if( !( head ) )
+		{
+			return "";
+		}
+		data = new ListItemData;
+		data.label = "EASYMS1|" + message;
+		head.Execute( data );
+		return data.label;
+	}
+
+	// Texte de la réponse, placé après « @@ » ; vide si aucun mod n'a répondu.
+	private function Ask( message : String ) : String
+	{
+		var reply : String;
+		var end : Int32;
+		reply = this.Send( message );
+		if( StrFindFirst( reply, "\n@@" ) < 0 )
+		{
+			return "";
+		}
+		reply = StrAfterFirst( reply, "\n@@" );
+		end = StrFindFirst( reply, "\n" );
+		if( end >= 0 )
+		{
+			reply = StrLeft( reply, end );
+		}
+		return reply;
+	}
+
+	// Relit la liste des mods présents et de leurs réglages.
+	public function Rescan()
+	{
+		var lines : array< String >;
+		var parts : array< String >;
+		var current : SettingsHubMod;
+		var entry : SettingsHubEntry;
+		var i : Int32;
+		this.m_mods.Clear();
+		lines = StrSplit( this.Send( "list" ), "\n" );
+		for( i = 0; i < lines.Size(); i += 1 )
+		{
+			parts = StrSplit( lines[ i ], "|", true );
+			if( parts.Size() >= 2 )
+			{
+				if( parts[ 0 ] == "mod" )
+				{
+					current = new SettingsHubMod;
+					current.m_name = this.GetField( parts, 2 );
+					this.m_mods.PushBack( current );
+				}
+				else if( current )
+				{
+					entry = this.ReadEntry( parts );
+					if( entry )
+					{
+						current.m_entries.PushBack( entry );
+					}
+				}
+			}
+		}
+	}
+
+	private function GetField( parts : array< String >, index : Int32 ) : String
+	{
+		if( index >= parts.Size() || parts[ index ] == "-" )
+		{
+			return "";
+		}
+		return parts[ index ];
+	}
+
+	// Renvoie NULL pour une ligne inconnue ou sans objet ici : elle n'empêche pas d'afficher les autres.
+	private function ReadEntry( parts : array< String > ) : SettingsHubEntry
+	{
+		var entry : SettingsHubEntry;
+		entry = new SettingsHubEntry;
+		entry.m_hub = this;
+		entry.m_kind = parts[ 0 ];
+		if( entry.m_kind == "header" )
+		{
+			entry.m_label = this.GetField( parts, 1 );
+			return entry;
+		}
+		if( entry.m_kind == "page" )
+		{
+			// Les pages d'un mod se suivent dans son onglet, chacune sous son titre.
+			entry.m_kind = "header";
+			entry.m_label = this.GetField( parts, 2 );
+			if( entry.m_label == "" )
+			{
+				return NULL;
+			}
+			return entry;
+		}
+		entry.m_id = this.GetField( parts, 1 );
+		entry.m_label = this.GetField( parts, 2 );
+		entry.m_description = this.GetField( parts, 3 );
+		if( entry.m_kind == "toggle" && parts.Size() >= 5 )
+		{
+			entry.m_default = StringToFloat( parts[ 4 ], 0.0 );
+			entry.m_max = 1.0;
+			entry.m_step = 1.0;
+			entry.m_dependsOn = this.GetField( parts, 5 );
+			return entry;
+		}
+		if( entry.m_kind == "slider" && parts.Size() >= 8 )
+		{
+			entry.m_min = StringToFloat( parts[ 4 ], 0.0 );
+			entry.m_max = StringToFloat( parts[ 5 ], 0.0 );
+			entry.m_step = StringToFloat( parts[ 6 ], 1.0 );
+			entry.m_default = StringToFloat( parts[ 7 ], 0.0 );
+			entry.m_decimals = StringToInt( this.GetField( parts, 8 ), 0 );
+			if( ( entry.m_step <= 0.0 ) || ( entry.m_max <= entry.m_min ) )
+			{
+				return NULL;
+			}
+			entry.m_unit = this.GetField( parts, 9 );
+			entry.m_dependsOn = this.GetField( parts, 10 );
+			return entry;
+		}
+		if( entry.m_kind == "choice" && parts.Size() >= 6 )
+		{
+			entry.m_choices = StrSplit( parts[ 4 ], ";", true );
+			if( entry.m_choices.Size() == 0 )
+			{
+				return NULL;
+			}
+			entry.m_max = ( ( Float )( entry.m_choices.Size() - 1 ) );
+			entry.m_step = 1.0;
+			entry.m_default = StringToFloat( parts[ 5 ], 0.0 );
+			entry.m_dependsOn = this.GetField( parts, 6 );
+			return entry;
+		}
+		return NULL;
+	}
+
+	// Valeur actuelle, ou valeur par défaut si le mod ne répond pas.
+	public function GetValue( entry : SettingsHubEntry ) : Float
+	{
+		var reply : String;
+		reply = this.Ask( "get|" + entry.m_id );
+		if( reply == "" )
+		{
+			return entry.m_default;
+		}
+		return ClampF( StringToFloat( reply, entry.m_default ), entry.m_min, entry.m_max );
+	}
+
+	// Transmet la valeur au mod, ramenée dans les limites du réglage.
+	public function SetValue( entry : SettingsHubEntry, value : Float )
+	{
+		var text : String;
+		value = ClampF( value, entry.m_min, entry.m_max );
+		text = ( ( entry.m_kind == "slider" ) ? ( FloatToString( value ) ) : ( IntToString( RoundF( value ) ) ) );
+		this.Send( ( ( "set|" + entry.m_id ) + "|" ) + text );
+	}
+
+	public function RestoreDefaults( modIndex : Int32 )
+	{
+		var entries : array< SettingsHubEntry >;
+		var i : Int32;
+		entries = this.GetEntries( modIndex );
+		for( i = 0; i < entries.Size(); i += 1 )
+		{
+			if( entries[ i ].m_kind != "header" )
+			{
+				this.SetValue( entries[ i ], entries[ i ].m_default );
+			}
+		}
+	}
+
+	// Une ligne est grisée tant que l'interrupteur dont elle dépend est sur Non.
+	public function IsActive( entry : SettingsHubEntry ) : Bool
+	{
+		var i, j : Int32;
+		var entries : array< SettingsHubEntry >;
+		if( entry.m_dependsOn == "" )
+		{
+			return true;
+		}
+		for( i = 0; i < this.m_mods.Size(); i += 1 )
+		{
+			entries = this.m_mods[ i ].m_entries;
+			for( j = 0; j < entries.Size(); j += 1 )
+			{
+				if( entries[ j ].m_id == entry.m_dependsOn )
+				{
+					return this.GetValue( entries[ j ] ) > 0.5;
+				}
+			}
+		}
+		return true;
+	}
+}
+
+// ---- Menu pause ----
+
+@addMethod(gameuiMenuItemListGameController)
+function GetSettingsHub() : SettingsHubSystem
+{
+	var owner : GameObject;
+	owner = ( ( GameObject )( this.GetPlayerControlledObject() ) );
+	if( owner )
+	{
+		return SettingsHubSystem.Get( owner.GetGame() );
+	}
+	return NULL;
+}
+
+// Place l'entrée juste sous « Paramètres », dans le menu pause uniquement.
+@wrapMethod(gameuiMenuItemListGameController)
+function AddMenuItem( const label : ref< String >, spawnEvent : CName )
+{
+	var hub : SettingsHubSystem;
+	AddMenuItem( label, spawnEvent );
+	if( spawnEvent == 'OnSwitchToSettings' && ( ( PauseMenuGameController )( this ) ) )
+	{
+		hub = this.GetSettingsHub();
+		if( hub )
+		{
+			hub.SetOpen( false );
+			hub.Rescan();
+			if( hub.GetModCount() > 0 )
+			{
+				AddMenuItem( SettingsHubText.GetMenuLabel( this.GetPlayerControlledObject().GetGame() ), 'OnOpenSettingsHub' );
+			}
+		}
+	}
+}
+
+@wrapMethod(PauseMenuGameController)
+event OnMenuItemActivated( index : Int32, target : ListItemController )
+{
+	var data : PauseMenuListItemData;
+	data = ( ( PauseMenuListItemData )( target.GetData() ) );
+	if( data && data.eventName == 'OnOpenSettingsHub' )
+	{
+		this.PlaySound( 'Button', 'OnPress' );
+		this.GetSettingsHub().SetOpen( true );
+		this.m_menuEventDispatcher.SpawnEvent( 'OnSwitchToSettings' );
+	}
+	else
+	{
+		OnMenuItemActivated( index, target );
+	}
+}
+
+// ---- Écran Paramètres ----
+
+// Renvoie le Hub seulement quand l'écran a été ouvert par « Paramètres des mods ».
+@addMethod(SettingsMainGameController)
+function GetOpenSettingsHub() : SettingsHubSystem
+{
+	var owner : GameObject;
+	var hub : SettingsHubSystem;
+	owner = ( ( GameObject )( this.GetPlayerControlledObject() ) );
+	if( owner )
+	{
+		hub = SettingsHubSystem.Get( owner.GetGame() );
+		if( hub && hub.IsOpen() )
+		{
+			return hub;
+		}
+	}
+	return NULL;
+}
+
+@wrapMethod(SettingsMainGameController)
+function PopulateSettingsData()
+{
+	var hub : SettingsHubSystem;
+	var category : SettingsCategory;
+	var i : Int32;
+	hub = this.GetOpenSettingsHub();
+	if( !( hub ) )
+	{
+		PopulateSettingsData();
+		return;
+	}
+	this.m_data.Clear();
+	category.isEmpty = false;
+	for( i = 0; i < hub.GetModCount(); i += 1 )
+	{
+		this.m_data.PushBack( category );
+	}
+}
+
+@wrapMethod(SettingsMainGameController)
+function PopulateCategories( idx : Int32 )
+{
+	var hub : SettingsHubSystem;
+	var item : ListItemData;
+	var i : Int32;
+	hub = this.GetOpenSettingsHub();
+	if( !( hub ) )
+	{
+		PopulateCategories( idx );
+		return;
+	}
+	this.m_groupsSelectorCtrl.Clear();
+	for( i = 0; i < hub.GetModCount(); i += 1 )
+	{
+		item = new ListItemData;
+		item.label = hub.GetModName( i );
+		this.m_menusList.PushBack( 'SettingsHub' );
+		this.m_groupsSelectorCtrl.PushData( item );
+	}
+	this.m_groupsSelectorCtrl.Refresh();
+	this.m_groupsSelectorCtrl.SetToggledIndex( 0 );
+}
+
+@wrapMethod(SettingsMainGameController)
+function PopulateCategorySettingsOptions( idx : Int32 )
+{
+	var hub : SettingsHubSystem;
+	var entries : array< SettingsHubEntry >;
+	var i : Int32;
+	hub = this.GetOpenSettingsHub();
+	if( !( hub ) )
+	{
+		PopulateCategorySettingsOptions( idx );
+		return;
+	}
+	this.m_settingsElements.Clear();
+	inkCompoundRef.RemoveAllChildren( this.m_settingsOptionsList );
+	inkTextRef.SetText( this.m_descriptionText, "" );
+	inkTextRef.SetVisible( this.m_descriptionText, false );
+	if( idx < 0 )
+	{
+		idx = this.m_groupsSelectorCtrl.GetToggledIndex();
+	}
+	entries = hub.GetEntries( idx );
+	for( i = 0; i < entries.Size(); i += 1 )
+	{
+		this.AddSettingsHubRow( entries[ i ], hub.GetValue( entries[ i ] ) );
+	}
+	this.RefreshSettingsHubRows();
+	this.m_groupsSelectorCtrl.SetSelectedIndex( idx );
+}
+
+@addMethod(SettingsMainGameController)
+function AddSettingsHubRow( entry : SettingsHubEntry, value : Float )
+{
+	var parent : weak< inkCompoundWidget >;
+	var title : weak< SettingsCategoryController >;
+	var slider : weak< SettingsSelectorControllerFloat >;
+	var list : weak< SettingsSelectorControllerListString >;
+	var item : weak< SettingsSelectorController >;
+	parent = ( ( inkCompoundWidget )( inkCompoundRef.Get( this.m_settingsOptionsList ) ) );
+	if( entry.m_kind == "header" )
+	{
+		title = ( ( SettingsCategoryController )( this.SpawnFromLocal( parent, 'settingsCategory' ).GetController() ) );
+		title.SetSettingsHubLabel( entry.m_label );
+		return;
+	}
+	if( entry.m_kind == "toggle" )
+	{
+		item = ( ( SettingsSelectorController )( this.SpawnFromLocal( parent, 'settingsSelectorBool' ).GetController() ) );
+		item.SetupSettingsHub( entry );
+	}
+	else if( entry.m_kind == "slider" )
+	{
+		slider = ( ( SettingsSelectorControllerFloat )( this.SpawnFromLocal( parent, 'settingsSelectorFloat' ).GetController() ) );
+		slider.SetupSettingsHub( entry );
+		slider.SetupSettingsHubSlider( entry, value );
+		item = slider;
+	}
+	else
+	{
+		list = ( ( SettingsSelectorControllerListString )( this.SpawnFromLocal( parent, 'settingsSelectorStringList' ).GetController() ) );
+		list.SetupSettingsHub( entry );
+		list.SetupSettingsHubDots( entry );
+		item = list;
+	}
+	item.Refresh();
+	item.RegisterToCallback( 'OnHoverOver', this, 'OnSettingHoverOver' );
+	item.RegisterToCallback( 'OnHoverOut', this, 'OnSettingHoverOut' );
+	this.m_settingsElements.PushBack( item );
+}
+
+// Grise ou réactive les lignes selon l'interrupteur dont elles dépendent.
+@addMethod(SettingsMainGameController)
+function RefreshSettingsHubRows()
+{
+	var item : weak< SettingsSelectorController >;
+	var slider : weak< SettingsSelectorControllerFloat >;
+	var entry : SettingsHubEntry;
+	var active : Bool;
+	var i : Int32;
+	for( i = 0; i < this.m_settingsElements.Size(); i += 1 )
+	{
+		item = this.m_settingsElements[ i ];
+		entry = item.GetSettingsHubEntry();
+		if( entry )
+		{
+			active = entry.m_hub.IsActive( entry );
+			item.SetInteractionBlocked( !( active ) );
+			item.GetRootWidget().SetOpacity( ( ( active ) ? ( 1.0 ) : ( 0.4 ) ) );
+			slider = ( ( SettingsSelectorControllerFloat )( item ) );
+			if( slider )
+			{
+				slider.SetSettingsHubEnabled( active );
+			}
+		}
+	}
+}
+
+// Le jeu appelle cette fonction au relâchement de toute commande : la validation de la ligne est déjà faite.
+@wrapMethod(SettingsMainGameController)
+event OnButtonRelease( evt : inkPointerEvent )
+{
+	OnButtonRelease( evt );
+	if( this.GetOpenSettingsHub() )
+	{
+		this.RefreshSettingsHubRows();
+	}
+}
+
+@wrapMethod(SettingsMainGameController)
+event OnSettingHoverOver( evt : inkPointerEvent )
+{
+	var item : weak< SettingsSelectorController >;
+	var entry : SettingsHubEntry;
+	item = ( ( SettingsSelectorController )( evt.GetCurrentTarget().GetController() ) );
+	if( item )
+	{
+		entry = item.GetSettingsHubEntry();
+	}
+	if( entry )
+	{
+		inkTextRef.SetText( this.m_descriptionText, entry.m_description );
+		inkTextRef.SetVisible( this.m_descriptionText, true );
+	}
+	else
+	{
+		OnSettingHoverOver( evt );
+	}
+}
+
+// Sans cela, « Par défaut » viserait les paramètres du jeu.
+@wrapMethod(SettingsMainGameController)
+function RequestRestoreDefaults()
+{
+	var hub : SettingsHubSystem;
+	hub = this.GetOpenSettingsHub();
+	if( !( hub ) )
+	{
+		RequestRestoreDefaults();
+		return;
+	}
+	hub.RestoreDefaults( this.m_groupsSelectorCtrl.GetToggledIndex() );
+	this.PopulateCategorySettingsOptions( -1 );
+}
+
+// ---- Lignes de réglage : m_varGroupPath marque les nôtres ----
+
+@addMethod(SettingsCategoryController)
+function SetSettingsHubLabel( label : String )
+{
+	inkTextRef.SetText( this.m_label, label );
+}
+
+@addMethod(SettingsSelectorController)
+function SetupSettingsHub( entry : SettingsHubEntry )
+{
+	this.m_varGroupPath = 'SettingsHub';
+	this.GetRootWidget().SetUserData( entry );
+}
+
+@addMethod(SettingsSelectorController)
+function GetSettingsHubEntry() : SettingsHubEntry
+{
+	if( this.m_varGroupPath != 'SettingsHub' )
+	{
+		return NULL;
+	}
+	return ( ( SettingsHubEntry )( this.GetRootWidget().GetUserData( 'SettingsHubEntry' ) ) );
+}
+
+@addMethod(SettingsSelectorControllerFloat)
+function SetupSettingsHubSlider( entry : SettingsHubEntry, value : Float )
+{
+	this.m_newValue = value;
+	this.m_sliderController = ( ( inkSliderController )( inkWidgetRef.GetControllerByType( this.m_sliderWidget, 'inkSliderController' ) ) );
+	this.m_sliderController.Setup( entry.m_min, entry.m_max, value, entry.m_step );
+	this.m_sliderController.RegisterToCallback( 'OnSliderValueChanged', this, 'OnSliderValueChanged' );
+	this.m_sliderController.RegisterToCallback( 'OnSliderHandleReleased', this, 'OnHandleReleased' );
+}
+
+@addMethod(SettingsSelectorControllerFloat)
+function SetSettingsHubEnabled( enabled : Bool )
+{
+	this.m_sliderController.SetInputDisabled( !( enabled ) );
+}
+
+@wrapMethod(SettingsSelectorControllerFloat)
+function Refresh()
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		Refresh();
+		return;
+	}
+	inkTextRef.SetText( this.m_LabelText, entry.m_label );
+	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
+	inkTextRef.SetText( this.m_ValueText, ( ( entry.m_decimals > 0 ) ? ( FloatToStringPrec( this.m_newValue, entry.m_decimals ) ) : ( IntToString( RoundF( this.m_newValue ) ) ) ) + entry.m_unit );
+	this.m_sliderController.ChangeValue( this.m_newValue );
+}
+
+@wrapMethod(SettingsSelectorControllerFloat)
+function ChangeValue( forward : Bool )
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		ChangeValue( forward );
+		return;
+	}
+	this.m_newValue = ClampF( this.m_newValue + ( ( forward ) ? ( entry.m_step ) : ( -( entry.m_step ) ) ), entry.m_min, entry.m_max );
+	this.Refresh();
+}
+
+@wrapMethod(SettingsSelectorControllerFloat)
+function AcceptValue( forward : Bool )
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		AcceptValue( forward );
+		return;
+	}
+	// Après une répétition, la valeur affichée a déjà changé : il ne reste qu'à l'enregistrer.
+	if( AbsF( entry.m_hub.GetValue( entry ) - this.m_newValue ) < ( entry.m_step * 0.1 ) )
+	{
+		this.ChangeValue( forward );
+	}
+	entry.m_hub.SetValue( entry, this.m_newValue );
+}
+
+@wrapMethod(SettingsSelectorControllerFloat)
+event OnHandleReleased()
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( entry )
+	{
+		entry.m_hub.SetValue( entry, this.m_newValue );
+	}
+	else
+	{
+		OnHandleReleased();
+	}
+}
+
+@wrapMethod(SettingsSelectorControllerBool)
+function Refresh()
+{
+	var entry : SettingsHubEntry;
+	var value : Bool;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		Refresh();
+		return;
+	}
+	value = entry.m_hub.GetValue( entry ) > 0.5;
+	inkTextRef.SetText( this.m_LabelText, entry.m_label );
+	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
+	inkWidgetRef.SetVisible( this.m_onState, value );
+	inkWidgetRef.SetVisible( this.m_offState, !( value ) );
+}
+
+@wrapMethod(SettingsSelectorControllerBool)
+function AcceptValue( forward : Bool )
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		AcceptValue( forward );
+		return;
+	}
+	entry.m_hub.SetValue( entry, 1.0 - entry.m_hub.GetValue( entry ) );
+	this.Refresh();
+}
+
+@addMethod(SettingsSelectorControllerListString)
+function SetupSettingsHubDots( entry : SettingsHubEntry )
+{
+	this.PopulateDots( entry.m_choices.Size() );
+}
+
+@wrapMethod(SettingsSelectorControllerListString)
+function Refresh()
+{
+	var entry : SettingsHubEntry;
+	var index : Int32;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		Refresh();
+		return;
+	}
+	index = RoundF( entry.m_hub.GetValue( entry ) );
+	inkTextRef.SetText( this.m_LabelText, entry.m_label );
+	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
+	inkTextRef.SetText( this.m_ValueText, entry.m_choices[ index ] );
+	this.SelectDot( index );
+}
+
+@wrapMethod(SettingsSelectorControllerListString)
+function ChangeValue( forward : Bool )
+{
+	var entry : SettingsHubEntry;
+	var index : Int32;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		ChangeValue( forward );
+		return;
+	}
+	index = RoundF( entry.m_hub.GetValue( entry ) ) + ( ( forward ) ? ( 1 ) : ( -1 ) );
+	if( index < 0 )
+	{
+		index = entry.m_choices.Size() - 1;
+	}
+	else if( index >= entry.m_choices.Size() )
+	{
+		index = 0;
+	}
+	entry.m_hub.SetValue( entry, ( ( Float )( index ) ) );
+	this.Refresh();
+}

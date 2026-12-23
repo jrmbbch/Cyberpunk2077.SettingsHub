@@ -1,0 +1,55 @@
+﻿@module "SettingsHub"
+
+// Textes propres au Hub, dans les 19 langues du jeu.
+class SettingsHubText
+{
+	// Le jeu emploie aussi bien « ja » que « ru-ru » : ramène ces variantes au code attendu par les textes.
+	public static function GetLanguage( game : GameInstance ) : String
+	{
+		var option : ConfigVarListName;
+		var value : String;
+		option = ( ( ConfigVarListName )( GameInstance.GetSettingsSystem( game ).GetVar( '/language', 'OnScreen' ) ) );
+		if( !( option ) )
+		{
+			return "en";
+		}
+		value = NameToString( option.GetValue() );
+		if( value == "es-mx" || value == "zh-tw" )
+		{
+			return value;
+		}
+		value = StrLeft( value, 2 );
+		if( value == "es" ) { return "es-es"; }
+		if( value == "zh" ) { return "zh-cn"; }
+		if( value == "cz" ) { return "cs"; }
+		if( value == "uk" ) { return "ua"; }
+		if( value == "jp" ) { return "ja"; }
+		if( value == "kr" ) { return "ko"; }
+		return value;
+	}
+
+	public static function GetMenuLabel( game : GameInstance ) : String
+	{
+		var code : String;
+		code = SettingsHubText.GetLanguage( game );
+		if( code == "fr" ) { return "Paramètres des mods"; }
+		if( code == "de" ) { return "Mod-Einstellungen"; }
+		if( code == "es-es" ) { return "Ajustes de mods"; }
+		if( code == "es-mx" ) { return "Configuración de mods"; }
+		if( code == "it" ) { return "Impostazioni delle mod"; }
+		if( code == "pt" ) { return "Configurações de mods"; }
+		if( code == "pl" ) { return "Ustawienia modów"; }
+		if( code == "ru" ) { return "Настройки модов"; }
+		if( code == "ua" ) { return "Налаштування модів"; }
+		if( code == "cs" ) { return "Nastavení modů"; }
+		if( code == "hu" ) { return "Modbeállítások"; }
+		if( code == "tr" ) { return "Mod Ayarları"; }
+		if( code == "ar" ) { return "إعدادات التعديلات"; }
+		if( code == "ja" ) { return "MOD設定"; }
+		if( code == "ko" ) { return "모드 설정"; }
+		if( code == "zh-cn" ) { return "模组设置"; }
+		if( code == "zh-tw" ) { return "模組設定"; }
+		if( code == "th" ) { return "การตั้งค่าม็อด"; }
+		return "Mod Settings";
+	}
+}
