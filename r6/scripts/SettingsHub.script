@@ -593,14 +593,14 @@ function SetSettingsHubEnabled( enabled : Bool )
 
 // Place le symbole devant le nombre. Les deux sont réunis dans un panneau qui prend la place du nombre.
 @addMethod(SettingsSelectorControllerFloat)
-function AddSettingsHubMoneySymbol()
+function AddSettingsHubMoneySymbol( maximum : Float )
 {
 	var text : weak< inkText >;
 	var parent : weak< inkCompoundWidget >;
 	var panel : inkHorizontalPanel;
 	var symbol : inkImage;
 	var i, index : Int32;
-	var height : Float;
+	var height, handle : Float;
 	text = ( ( inkText )( inkTextRef.Get( this.m_ValueText ) ) );
 	if( !( text ) )
 	{
@@ -640,6 +640,9 @@ function AddSettingsHubMoneySymbol()
 	symbol.Reparent( panel );
 	text.SetMargin( 0.0, 0.0, 0.0, 0.0 );
 	text.Reparent( panel );
+	// La poignée du jeu est trop étroite pour le symbole : l'élargir selon le nombre de chiffres du maximum.
+	handle = 0.2 + ( ( ( Float )( StrLen( IntToString( RoundF( maximum ) ) ) ) ) * 0.045 );
+	this.m_sliderController.SetPercentageHandleSize( MaxF( this.m_sliderController.GetPercentageHandleSize(), MinF( handle, 0.6 ) ) );
 }
 
 @wrapMethod(SettingsSelectorControllerFloat)
@@ -659,7 +662,7 @@ function Refresh()
 	{
 		// Une somme d'argent s'écrit comme dans les infobulles du jeu : symbole dessiné, puis nombre.
 		inkTextRef.SetText( this.m_ValueText, IntToString( RoundF( this.m_newValue ) ) );
-		this.AddSettingsHubMoneySymbol();
+		this.AddSettingsHubMoneySymbol( entry.m_max );
 	}
 	this.m_sliderController.ChangeValue( this.m_newValue );
 }
