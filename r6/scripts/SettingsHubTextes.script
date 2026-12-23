@@ -35,11 +35,11 @@ class SettingsHubText
 		if( code == "fr" ) { return "Paramètres des mods"; }
 		if( code == "de" ) { return "Mod-Einstellungen"; }
 		if( code == "es-es" ) { return "Ajustes de mods"; }
-		if( code == "es-mx" ) { return "Configuración de mods"; }
+		if( code == "es-mx" ) { return "Ajustes de mods"; }
 		if( code == "it" ) { return "Impostazioni delle mod"; }
 		if( code == "pt" ) { return "Configurações de mods"; }
 		if( code == "pl" ) { return "Ustawienia modów"; }
-		if( code == "ru" ) { return "Настройки модов"; }
+		if( code == "ru" ) { return "Настройки модификаций"; }
 		if( code == "ua" ) { return "Налаштування модів"; }
 		if( code == "cs" ) { return "Nastavení modů"; }
 		if( code == "hu" ) { return "Modbeállítások"; }
@@ -48,7 +48,7 @@ class SettingsHubText
 		if( code == "ja" ) { return "MOD設定"; }
 		if( code == "ko" ) { return "모드 설정"; }
 		if( code == "zh-cn" ) { return "模组设置"; }
-		if( code == "zh-tw" ) { return "模組設定"; }
+		if( code == "zh-tw" ) { return "修改模組設定"; }
 		if( code == "th" ) { return "การตั้งค่าม็อด"; }
 		return "Mod Settings";
 	}
