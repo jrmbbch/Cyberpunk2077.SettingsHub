@@ -604,6 +604,11 @@ function Refresh()
 	inkTextRef.SetText( this.m_LabelText, entry.m_label );
 	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
 	inkTextRef.SetText( this.m_ValueText, ( ( entry.m_decimals > 0 ) ? ( FloatToStringPrec( this.m_newValue, entry.m_decimals ) ) : ( IntToString( RoundF( this.m_newValue ) ) ) ) + entry.m_unit );
+	// Une somme d'argent prend le jaune des prix du jeu.
+	if( ( entry.m_unit != "" ) && ( StrFindFirst( entry.m_unit, GetLocalizedTextByKey( 'Common-Characters-EuroDollar' ) ) >= 0 ) )
+	{
+		inkTextRef.Get( this.m_ValueText ).BindProperty( 'tintColor', 'MainColors.Yellow' );
+	}
 	this.m_sliderController.ChangeValue( this.m_newValue );
 }
 
