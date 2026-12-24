@@ -23,6 +23,10 @@ class SettingsHubEntry extends inkUserData
 	var m_decimals : Int32;
 	var m_unit : String;
 	var m_choices : array< String >;
+	// Touche de chaque choix (nom du jeu, comme IK_1), ou "-" ; vide pour une liste ordinaire.
+	var m_keys : array< String >;
+	// Ligne affichée, à rafraîchir quand une autre lui prend sa touche.
+	var m_row : weak< SettingsSelectorController >;
 	var m_dependsOn : String;
 }
 
@@ -227,6 +231,14 @@ class SettingsHubSystem extends ScriptableSystem
 			entry.m_step = 1.0;
 			entry.m_default = StringToFloat( parts[ 5 ], 0.0 );
 			entry.m_dependsOn = this.GetField( parts, 6 );
+			if( this.GetField( parts, 7 ) != "" )
+			{
+				entry.m_keys = StrSplit( parts[ 7 ], ";", true );
+				if( entry.m_keys.Size() != entry.m_choices.Size() )
+				{
+					entry.m_keys.Clear();
+				}
+			}
 			return entry;
 		}
 		return NULL;
@@ -251,6 +263,91 @@ class SettingsHubSystem extends ScriptableSystem
 		value = ClampF( value, entry.m_min, entry.m_max );
 		text = ( ( entry.m_kind == "slider" ) ? ( FloatToString( value ) ) : ( IntToString( RoundF( value ) ) ) );
 		this.Send( ( ( "set|" + entry.m_id ) + "|" ) + text );
+	}
+
+	// Balise d'icône d'une touche. Celle que prépare le jeu ne convient qu'au clavier : elle désigne toujours cet appareil.
+	public function GetKeyIcon( key : String ) : String
+	{
+		var platform, device : String;
+		var player : GameObject;
+		if( !( StrBeginsWith( key, "IK_Pad" ) ) )
+		{
+			return SettingsSelectorControllerKeyBinding.PrepareInputTag( StringToName( key ), '', '' );
+		}
+		platform = GetPlatformShortName();
+		player = GetPlayer( this.m_game );
+		if( StrBeginsWith( platform, "ps" ) )
+		{
+			device = NameToString( ' device="prospero"' );
+		}
+		else if( platform != "emporium" && !( player && player.PlayerLastUsedPad() ) )
+		{
+			// Aucune manette en main : icônes Xbox, comme l'écran de configuration du jeu. Sinon, le jeu reconnaît la manette.
+			device = NameToString( ' device="durango"' );
+		}
+		return ( ( NameToString( '<Input key="' ) + key ) + ( NameToString( '"' ) + device ) ) + NameToString( ' hold="Hide"></>' );
+	}
+
+	// Règle la touche d'une ligne. La touche déjà en place la désactive ; prise à une autre ligne, elle la laisse sans touche.
+	// Renvoie faux si cette touche n'est pas proposée.
+	public function SetKey( entry : SettingsHubEntry, key : CName ) : Bool
+	{
+		var i, j, k, choice : Int32;
+		var entries : array< SettingsHubEntry >;
+		choice = -1;
+		for( i = 0; i < entry.m_keys.Size(); i += 1 )
+		{
+			if( entry.m_keys[ i ] == NameToString( key ) )
+			{
+				choice = i;
+			}
+		}
+		if( choice < 0 )
+		{
+			return false;
+		}
+		if( entry.m_keys[ 0 ] != "-" )
+		{
+			this.SetValue( entry, ( ( Float )( choice ) ) );
+			return true;
+		}
+		if( RoundF( this.GetValue( entry ) ) == choice )
+		{
+			this.SetValue( entry, 0.0 );
+			return true;
+		}
+		this.SetValue( entry, ( ( Float )( choice ) ) );
+		for( i = 0; i < this.m_mods.Size(); i += 1 )
+		{
+			entries = this.m_mods[ i ].m_entries;
+			k = entries.FindFirst( entry );
+			if( k >= 0 )
+			{
+				for( j = 0; j < entries.Size(); j += 1 )
+				{
+					this.FreeKey( entry, entries[ j ], key );
+				}
+			}
+		}
+		return true;
+	}
+
+	private function FreeKey( owner : SettingsHubEntry, entry : SettingsHubEntry, key : CName )
+	{
+		var value : Int32;
+		if( ( entry == owner ) || ( entry.m_keys.Size() == 0 ) )
+		{
+			return;
+		}
+		value = RoundF( this.GetValue( entry ) );
+		if( entry.m_keys[ 0 ] == "-" && entry.m_keys[ value ] == NameToString( key ) )
+		{
+			this.SetValue( entry, 0.0 );
+			if( entry.m_row )
+			{
+				entry.m_row.Refresh();
+			}
+		}
 	}
 
 	public function RestoreDefaults( modIndex : Int32 )
@@ -444,6 +541,7 @@ function AddSettingsHubRow( entry : SettingsHubEntry, value : Float )
 	var slider : weak< SettingsSelectorControllerFloat >;
 	var list : weak< SettingsSelectorControllerListString >;
 	var item : weak< SettingsSelectorController >;
+	var binding : weak< SettingsSelectorControllerKeyBinding >;
 	parent = ( ( inkCompoundWidget )( inkCompoundRef.Get( this.m_settingsOptionsList ) ) );
 	if( entry.m_kind == "header" )
 	{
@@ -462,6 +560,13 @@ function AddSettingsHubRow( entry : SettingsHubEntry, value : Float )
 		slider.SetupSettingsHub( entry );
 		slider.SetupSettingsHubSlider( entry, value );
 		item = slider;
+	}
+	else if( entry.m_keys.Size() > 0 )
+	{
+		binding = ( ( SettingsSelectorControllerKeyBinding )( this.SpawnFromLocal( parent, 'settingsSelectorKeyBinding' ).GetController() ) );
+		binding.SetupSettingsHub( entry );
+		binding.SetupSettingsHubKey( entry );
+		item = binding;
 	}
 	else
 	{
@@ -526,7 +631,7 @@ event OnSettingHoverOver( evt : inkPointerEvent )
 	}
 	if( entry )
 	{
-		inkTextRef.SetText( this.m_descriptionText, entry.m_description );
+		inkTextRef.SetText( this.m_descriptionText, entry.m_description + ( ( entry.m_keys.Size() > 0 && entry.m_keys[ 0 ] == "-" ) ? ( "\n\n" + SettingsHubText.GetKeyHint( this.GetPlayerControlledObject().GetGame() ) ) : ( "" ) ) );
 		inkTextRef.SetVisible( this.m_descriptionText, true );
 	}
 	else
@@ -562,7 +667,14 @@ function SetSettingsHubLabel( label : String )
 function SetupSettingsHub( entry : SettingsHubEntry )
 {
 	this.m_varGroupPath = 'SettingsHub';
+	entry.m_row = this;
 	this.GetRootWidget().SetUserData( entry );
+}
+
+@addMethod(SettingsSelectorController)
+function IsSettingsHubBlocked() : Bool
+{
+	return this.m_interactionBlocked;
 }
 
 @addMethod(SettingsSelectorController)
@@ -795,4 +907,191 @@ function ChangeValue( forward : Bool )
 	}
 	entry.m_hub.SetValue( entry, ( ( Float )( index ) ) );
 	this.Refresh();
+}
+
+// ---- Touches : case de l'onglet « Raccourcis clavier » du jeu, avec son icône et son écoute ----
+
+@addField(SettingsSelectorControllerKeyBinding)
+var m_settingsHubTimer : inkAnimProxy;
+
+@addField(SettingsSelectorControllerKeyBinding)
+var m_settingsHubSkipSwitch : Bool;
+
+@addMethod(SettingsSelectorControllerKeyBinding)
+function SetupSettingsHubKey( entry : SettingsHubEntry )
+{
+	// Une ligne de manette se règle aussi par gauche et droite, comme une liste.
+	if( StrBeginsWith( entry.m_keys[ entry.m_keys.Size() - 1 ], "IK_Pad" ) )
+	{
+		this.RegisterToCallback( 'OnRelease', this, 'OnShortcutPress' );
+	}
+}
+
+@wrapMethod(SettingsSelectorControllerKeyBinding)
+function Refresh()
+{
+	var entry : SettingsHubEntry;
+	var index : Int32;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		Refresh();
+		return;
+	}
+	index = RoundF( entry.m_hub.GetValue( entry ) );
+	inkTextRef.SetText( this.m_LabelText, entry.m_label );
+	inkTextRef.SetVisible( this.m_ModifiedFlag, false );
+	if( entry.m_keys[ index ] == "-" )
+	{
+		inkRichTextBoxRef.SetText( this.m_text, entry.m_choices[ index ] );
+	}
+	else
+	{
+		inkRichTextBoxRef.SetText( this.m_text, entry.m_hub.GetKeyIcon( entry.m_keys[ index ] ) );
+	}
+}
+
+@wrapMethod(SettingsSelectorControllerKeyBinding)
+event OnRelease( e : inkPointerEvent )
+{
+	if( !( this.GetSettingsHubEntry() ) )
+	{
+		OnRelease( e );
+		return;
+	}
+	if( e.IsAction( 'click' ) || e.IsAction( 'tap' ) )
+	{
+		this.StartSettingsHubListening();
+	}
+}
+
+@addMethod(SettingsSelectorControllerKeyBinding)
+function StartSettingsHubListening()
+{
+	var animation : inkAnimDef;
+	var wait : inkAnimTransparency;
+	if( this.IsSettingsHubBlocked() || this.IsListeningForInput() )
+	{
+		return;
+	}
+	inkRichTextBoxRef.SetLocalizedText( this.m_text, 'UI-Settings-ButtonMappings-Misc-KeyBind' );
+	this.ListenForInput();
+	// Une commande que le jeu n'écoute pas ici ne doit pas laisser la ligne en attente. Les rappels différés sont
+	// arrêtés pendant la pause : une animation sans effet visible sert de minuterie. Elle ne peut rappeler qu'un
+	// évènement déjà présent dans le jeu et qui reçoit un objet : OnElementHovered, que cette ligne n'emploie pas.
+	animation = new inkAnimDef;
+	wait = new inkAnimTransparency;
+	wait.SetStartTransparency( this.m_editOpacity );
+	wait.SetEndTransparency( this.m_editOpacity );
+	wait.SetDuration( 5.0 );
+	animation.AddInterpolator( wait );
+	this.m_settingsHubTimer = inkWidgetRef.PlayAnimation( this.m_editView, animation );
+	this.m_settingsHubTimer.RegisterToCallback( inkanimEventType.OnFinish, this, 'OnElementHovered' );
+}
+
+@addMethod(SettingsSelectorControllerKeyBinding)
+function StopSettingsHubListening()
+{
+	this.StopListeningForInput();
+	if( this.m_settingsHubTimer )
+	{
+		this.m_settingsHubTimer.UnregisterFromAllCallbacks( inkanimEventType.OnFinish );
+		this.m_settingsHubTimer.Stop();
+	}
+	inkWidgetRef.SetOpacity( this.m_editView, 0.0 );
+}
+
+// Fin du délai. « e » est alors l'animation et non un évènement de souris : ne pas s'en servir, ni arrêter l'animation.
+@wrapMethod(SettingsSelectorController)
+event OnElementHovered( e : inkPointerEvent )
+{
+	var binding : weak< SettingsSelectorControllerKeyBinding >;
+	binding = ( ( SettingsSelectorControllerKeyBinding )( this ) );
+	if( !( binding ) || !( this.GetSettingsHubEntry() ) )
+	{
+		OnElementHovered( e );
+		return;
+	}
+	binding.EndSettingsHubWait();
+}
+
+@addMethod(SettingsSelectorControllerKeyBinding)
+function EndSettingsHubWait()
+{
+	if( this.IsListeningForInput() )
+	{
+		this.StopListeningForInput();
+		inkWidgetRef.SetOpacity( this.m_editView, 0.0 );
+		this.Refresh();
+	}
+}
+
+@wrapMethod(SettingsSelectorControllerKeyBinding)
+event OnKeyBindingEvent( e : KeyBindingEvent )
+{
+	var entry : SettingsHubEntry;
+	entry = this.GetSettingsHubEntry();
+	if( !( entry ) )
+	{
+		OnKeyBindingEvent( e );
+		return;
+	}
+	if( this.IsListeningForInput() )
+	{
+		// Une touche non proposée laisse la ligne telle quelle.
+		if( entry.m_hub.SetKey( entry, e.keyName ) )
+		{
+			this.m_settingsHubSkipSwitch = e.keyName == 'IK_Pad_DigitLeft' || e.keyName == 'IK_Pad_DigitRight';
+		}
+		this.StopSettingsHubListening();
+		this.Refresh();
+	}
+}
+
+// Gauche et droite sur une ligne de manette : choix précédent ou suivant.
+@addMethod(SettingsSelectorControllerKeyBinding)
+function ChangeSettingsHubKey( entry : SettingsHubEntry, forward : Bool )
+{
+	var index : Int32;
+	// Relâchement de la touche qui vient d'être choisie.
+	if( this.m_settingsHubSkipSwitch )
+	{
+		this.m_settingsHubSkipSwitch = false;
+		return;
+	}
+	if( this.IsListeningForInput() )
+	{
+		return;
+	}
+	index = RoundF( entry.m_hub.GetValue( entry ) ) + ( ( forward ) ? ( 1 ) : ( -1 ) );
+	if( index < 0 )
+	{
+		index = entry.m_keys.Size() - 1;
+	}
+	else if( index >= entry.m_keys.Size() )
+	{
+		index = 0;
+	}
+	entry.m_hub.SetValue( entry, ( ( Float )( index ) ) );
+	this.Refresh();
+}
+
+@wrapMethod(SettingsSelectorController)
+function ChangeValue( forward : Bool )
+{
+	var entry : SettingsHubEntry;
+	var binding : weak< SettingsSelectorControllerKeyBinding >;
+	binding = ( ( SettingsSelectorControllerKeyBinding )( this ) );
+	if( binding )
+	{
+		entry = this.GetSettingsHubEntry();
+	}
+	if( entry )
+	{
+		binding.ChangeSettingsHubKey( entry, forward );
+	}
+	else
+	{
+		ChangeValue( forward );
+	}
 }

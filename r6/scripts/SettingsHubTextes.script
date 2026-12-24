@@ -52,4 +52,30 @@ class SettingsHubText
 		if( code == "th" ) { return "การตั้งค่าม็อด"; }
 		return "Mod Settings";
 	}
+
+	// Aide ajoutée à la description d'une ligne de touche.
+	public static function GetKeyHint( game : GameInstance ) : String
+	{
+		var code : String;
+		code = SettingsHubText.GetLanguage( game );
+		if( code == "fr" ) { return "Choisissez de nouveau la touche actuelle pour désactiver le raccourci."; }
+		if( code == "de" ) { return "Aktuelle Taste erneut wählen, um den Kurzbefehl zu deaktivieren."; }
+		if( code == "es-es" ) { return "Vuelve a elegir la tecla actual para desactivar el atajo."; }
+		if( code == "es-mx" ) { return "Vuelve a elegir la tecla actual para desactivar el atajo."; }
+		if( code == "it" ) { return "Scegli di nuovo il tasto attuale per disattivare la scorciatoia."; }
+		if( code == "pt" ) { return "Escolha novamente a tecla atual para desativar o atalho."; }
+		if( code == "pl" ) { return "Wybierz ponownie obecny klawisz, aby wyłączyć skrót."; }
+		if( code == "ru" ) { return "Выберите текущую клавишу ещё раз, чтобы отключить её."; }
+		if( code == "ua" ) { return "Виберіть поточну клавішу ще раз, щоб вимкнути її."; }
+		if( code == "cs" ) { return "Opětovným zvolením aktuální klávesy zkratku vypnete."; }
+		if( code == "hu" ) { return "A gyorsbillentyű kikapcsolásához válaszd újra a jelenlegi billentyűt."; }
+		if( code == "tr" ) { return "Kısayolu kapatmak için geçerli tuşu yeniden seçin."; }
+		if( code == "ar" ) { return "اختر المفتاح الحالي مرة أخرى لتعطيل الاختصار."; }
+		if( code == "ja" ) { return "現在のキーをもう一度選ぶと、ショートカットが無効になります。"; }
+		if( code == "ko" ) { return "현재 키를 다시 선택하면 단축키가 꺼집니다."; }
+		if( code == "zh-cn" ) { return "再次选择当前按键即可关闭该快捷键。"; }
+		if( code == "zh-tw" ) { return "再次選擇目前的按鍵即可關閉此快速鍵。"; }
+		if( code == "th" ) { return "เลือกปุ่มปัจจุบันอีกครั้งเพื่อปิดปุ่มลัด"; }
+		return "Choose the current key again to disable the shortcut.";
+	}
 }

@@ -49,6 +49,10 @@
 - `GetPlayerControlledObject()` peut être vide au menu principal : toujours vérifier l'objet avant de s'en servir.
 - Une fonction de tableau s'appelle sur une variable, pas sur le résultat d'une fonction.
 - Ne pas employer directement la référence renvoyée par `inkSliderController.GetHandleRef()` : le jeu plante (constaté). Atteindre la poignée par `GetParentWidget()`, depuis le texte qu'elle contient.
+- Un évènement ajouté par `@addMethod` n'est jamais rappelé par `RegisterToCallback` (constaté) : passer par un évènement du jeu, enveloppé, qui reçoit un objet. Rappeler un évènement sans paramètre fait planter le jeu.
+- Pendant la pause, les `DelayCallback` ne s'exécutent pas : une animation peut servir de minuterie.
+- `PrepareInputTag` ne donne d'icône que pour le clavier. À la manette, écrire la balise `<Input key="IK_Pad_A_CROSS" device="durango" hold="Hide"></>` ; `prospero` et `orbis` donnent les icônes PlayStation.
+- La police du jeu n'a pas les flèches ↑ → ↓ ←.
 - Préfixer par le nom du mod les classes, méthodes et champs ajoutés, ainsi que les noms de fichiers : deux mods ne doivent pas se heurter.
 - `ScriptLogError` écrit dans `ScriptLogger.log` avec l'option `-logScripts` ; `FTLogWarning` n'y écrit rien. Retirer les traces d'essai avant une version.
 - Essai local : option `-LoadScriptMods`, un dossier par mod dans `r6\c77\<Mod>`, contenant `about.json` et `r6\cache\final.redscripts` avec son `.h64`.
