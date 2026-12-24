@@ -2,7 +2,7 @@
 
 Écran de réglages commun aux mods de Cyberpunk 2077, sur PC et consoles.
 
-> En préparation : aucune version n'est encore disponible.
+> Version 1.0 disponible sur [GitHub](https://github.com/jrmbbch/Cyberpunk2077.SettingsHub/releases). Le mod n'est pas encore publié sur mod.io.
 
 ## Fonctionnalités
 
