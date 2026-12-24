@@ -1,0 +1,4 @@
+﻿Nom : Settings Hub
+Résumé : Adds a Mod Settings screen to the pause menu, shared by all compatible mods.
+Version : 1.0
+Visibilité : privée
